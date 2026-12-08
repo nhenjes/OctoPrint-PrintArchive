@@ -1,0 +1,50 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: tests (OctoPrint ${{ matrix.octoprint }}, Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Most installs run OctoPrint 1.11 (57% in late 2026) and 28% run 2.0.
+          # 1.11 still runs on Python 3.7, which older OctoPi images ship.
+          - {octoprint: "1.11", spec: "OctoPrint>=1.11,<1.12", python: "3.7"}
+          - {octoprint: "1.11", spec: "OctoPrint>=1.11,<1.12", python: "3.9"}
+          - {octoprint: "1.11", spec: "OctoPrint>=1.11,<1.12", python: "3.13"}
+          # 2.0 needs Python 3.9 or newer.
+          - {octoprint: "2.0", spec: "OctoPrint>=2.0,<3", python: "3.9"}
+          - {octoprint: "2.0", spec: "OctoPrint>=2.0,<3", python: "3.13"}
+    # Official Python images keep old versions available (GitHub's runners dropped them).
+    container: python:${{ matrix.python }}-slim
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Tests without OctoPrint
+        run: python -m unittest discover -s tests -v
+
+      - name: Install OctoPrint ${{ matrix.octoprint }}
+        run: python -m pip install --disable-pip-version-check "${{ matrix.spec }}"
+
+      - name: Tests against real OctoPrint
+        run: python -m unittest discover -s tests -v
+
+      - name: Plugin package builds and includes its web files
+        if: matrix.octoprint == '2.0' && matrix.python == '3.13'
+        run: |
+          python -m pip install --disable-pip-version-check build
+          python -m build --wheel --outdir dist .
+          python -m zipfile -l dist/*.whl | tee files.txt
+          grep -q "octoprint_printarchive/static/js/printarchive.js" files.txt
+          grep -q "octoprint_printarchive/templates/printarchive_tab.jinja2" files.txt

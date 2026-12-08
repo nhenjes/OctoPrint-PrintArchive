@@ -1,0 +1,217 @@
+<div id="printarchive">
+    <div class="printarchive-summary" data-bind="with: summary">
+        <div><span class="printarchive-big" data-bind="text: prints"></span><span>prints</span></div>
+        <div><span class="printarchive-big" data-bind="text: success_rate === null ? '–' : success_rate + '%'"></span><span>finished</span></div>
+        <div><span class="printarchive-big" data-bind="text: print_hours"></span><span>hours printing</span></div>
+        <div><span class="printarchive-big" data-bind="text: filament_m"></span><span>m filament</span></div>
+        <div data-bind="visible: cost !== null && cost !== undefined"><span class="printarchive-big" data-bind="text: $parent.money(cost)"></span><span>filament cost</span></div>
+        <div class="muted">last 30 days</div>
+        <button type="button" class="btn btn-small printarchive-stats-toggle" data-bind="click: $parent.toggleStats, attr: { 'aria-expanded': $parent.statsOpen() ? 'true' : 'false' }, text: $parent.statsOpen() ? 'Hide statistics' : 'Statistics'"></button>
+    </div>
+
+    <div class="printarchive-stats" data-bind="visible: statsOpen">
+        <div class="printarchive-chart" data-bind="with: printsChart">
+            <h4>Prints per month</h4>
+            <div class="printarchive-legend">
+                <span><i style="background: #257de0"></i>Finished</span>
+                <span><i style="background: #f47230"></i>Didn't finish</span>
+            </div>
+            <svg role="img" aria-label="Prints per month over the last 12 months, finished and not finished. The same numbers are in the table below." data-bind="attr: { viewBox: '0 0 ' + $root.chartWidth + ' ' + $root.chartHeight }">
+                <line class="printarchive-grid" data-bind="attr: { x1: left, x2: right, y1: top, y2: top }"></line>
+                <line class="printarchive-grid" data-bind="attr: { x1: left, x2: right, y1: midY, y2: midY }"></line>
+                <text class="printarchive-axis" text-anchor="end" data-bind="attr: { x: left - 6, y: top + 4 }, text: maxLabel"></text>
+                <text class="printarchive-axis" text-anchor="end" data-bind="attr: { x: left - 6, y: midY + 4 }, text: midLabel"></text>
+                <g data-bind="foreach: bars">
+                    <g class="printarchive-bar">
+                        <title data-bind="text: title"></title>
+                        <rect class="printarchive-hit" data-bind="attr: { x: hitX, width: hitW, y: $parent.top, height: $parent.baseY - $parent.top }"></rect>
+                        <g data-bind="foreach: segs"><path data-bind="attr: { d: d, fill: fill }"></path></g>
+                        <text class="printarchive-axis" text-anchor="middle" data-bind="attr: { x: labelX, y: $parent.baseY + 16 }, text: label"></text>
+                    </g>
+                </g>
+                <line class="printarchive-baseline" data-bind="attr: { x1: left, x2: right, y1: baseY, y2: baseY }"></line>
+            </svg>
+        </div>
+        <div class="printarchive-chart" data-bind="with: filamentChart">
+            <h4>Filament used per month</h4>
+            <svg role="img" aria-label="Filament used per month in metres over the last 12 months. The same numbers are in the table below." data-bind="attr: { viewBox: '0 0 ' + $root.chartWidth + ' ' + $root.chartHeight }">
+                <line class="printarchive-grid" data-bind="attr: { x1: left, x2: right, y1: top, y2: top }"></line>
+                <line class="printarchive-grid" data-bind="attr: { x1: left, x2: right, y1: midY, y2: midY }"></line>
+                <text class="printarchive-axis" text-anchor="end" data-bind="attr: { x: left - 6, y: top + 4 }, text: maxLabel"></text>
+                <text class="printarchive-axis" text-anchor="end" data-bind="attr: { x: left - 6, y: midY + 4 }, text: midLabel"></text>
+                <g data-bind="foreach: bars">
+                    <g class="printarchive-bar">
+                        <title data-bind="text: title"></title>
+                        <rect class="printarchive-hit" data-bind="attr: { x: hitX, width: hitW, y: $parent.top, height: $parent.baseY - $parent.top }"></rect>
+                        <g data-bind="foreach: segs"><path data-bind="attr: { d: d, fill: fill }"></path></g>
+                        <text class="printarchive-axis" text-anchor="middle" data-bind="attr: { x: labelX, y: $parent.baseY + 16 }, text: label"></text>
+                    </g>
+                </g>
+                <line class="printarchive-baseline" data-bind="attr: { x1: left, x2: right, y1: baseY, y2: baseY }"></line>
+            </svg>
+        </div>
+        <div class="printarchive-chart">
+            <h4>Problems</h4>
+            <p class="muted" data-bind="visible: problemBars().length === 0">No problems tagged yet. Open a print's details to tag what went wrong.</p>
+            <ul class="printarchive-problems" data-bind="foreach: problemBars">
+                <li>
+                    <span class="printarchive-problem-label" data-bind="text: label"></span>
+                    <span class="printarchive-problem-track"><span class="printarchive-problem-bar" data-bind="style: { width: width }"></span></span>
+                    <span class="printarchive-problem-count" data-bind="text: count"></span>
+                </li>
+            </ul>
+        </div>
+        <details class="printarchive-table">
+            <summary>Show as table</summary>
+            <table class="table table-condensed">
+                <thead><tr><th>Month</th><th>Finished</th><th>Didn't finish</th><th>Hours</th><th>Filament (m)</th><th>Filament cost</th></tr></thead>
+                <tbody data-bind="foreach: monthRows">
+                    <tr><td data-bind="text: month"></td><td data-bind="text: finished"></td><td data-bind="text: notFinished"></td><td data-bind="text: hours"></td><td data-bind="text: filament"></td><td data-bind="text: cost"></td></tr>
+                </tbody>
+            </table>
+        </details>
+    </div>
+
+    <div class="printarchive-toolbar">
+        <label class="printarchive-sr" for="printarchive-search">Search</label>
+        <input id="printarchive-search" type="search" placeholder="Search files, notes and spools" data-bind="textInput: query">
+        <label class="printarchive-sr" for="printarchive-outcome">Result</label>
+        <select id="printarchive-outcome" data-bind="value: outcome">
+            <option value="">All results</option>
+            <option value="finished">Finished</option>
+            <option value="cancelled">Cancelled</option>
+            <option value="failed">Failed</option>
+            <option value="interrupted">Interrupted</option>
+            <option value="printing">Printing now</option>
+        </select>
+        <label class="printarchive-sr" for="printarchive-problem">Problem</label>
+        <select id="printarchive-problem" data-bind="value: problem">
+            <option value="">Any or no problem</option>
+            <option value="any">Any problem</option>
+            <!-- ko foreach: problemOptions -->
+            <option data-bind="value: key, text: label"></option>
+            <!-- /ko -->
+        </select>
+        <a class="btn" data-bind="attr: { href: exportUrl }"><i class="fas fa-download" aria-hidden="true"></i> Export CSV</a>
+    </div>
+
+    <p class="text-error" data-bind="visible: error, text: error"></p>
+    <p class="muted" data-bind="visible: !loading() && prints().length === 0">No prints found. Prints are added here as soon as they start.</p>
+
+    <ul class="printarchive-list" data-bind="foreach: prints">
+        <li>
+            <div class="printarchive-row">
+                <div class="printarchive-thumb">
+                    <img alt="" loading="lazy" data-bind="visible: has_thumbnail, attr: { src: thumbnailUrl }">
+                </div>
+                <div class="printarchive-main">
+                    <strong data-bind="text: name, attr: { title: path }"></strong>
+                    <span class="muted" data-bind="text: whenText"></span>
+                    <span>
+                        <span data-bind="text: resultText, css: { 'text-error': bad }"></span>
+                        <span class="label" data-bind="visible: problem, text: problemText"></span>
+                        <span class="label label-info" data-bind="visible: imported">Imported</span>
+                    </span>
+                </div>
+                <button type="button" class="btn btn-small" data-bind="click: $parent.toggle, attr: { 'aria-expanded': open() ? 'true' : 'false' }, text: open() ? 'Hide' : 'Details'"></button>
+            </div>
+
+            <div class="printarchive-detail" data-bind="visible: open">
+                <div class="printarchive-detail-media">
+                    <img alt="Webcam picture at the end of the print" data-bind="visible: has_snapshot, attr: { src: open() && has_snapshot ? snapshotUrl : null }">
+                    <p class="muted" data-bind="visible: !has_snapshot">No webcam picture for this print.</p>
+                    <div data-bind="visible: temps().length > 0">
+                        <svg class="printarchive-temps" viewBox="0 0 300 80" preserveAspectRatio="none" role="img" aria-label="Nozzle and bed temperature during this print">
+                            <g data-bind="foreach: temps">
+                                <polyline fill="none" stroke-width="2" vector-effect="non-scaling-stroke" data-bind="attr: { points: points, stroke: color, 'stroke-dasharray': dash }"></polyline>
+                            </g>
+                        </svg>
+                        <span class="muted">Temperatures during this print: nozzle (solid), bed (dashed)</span>
+                    </div>
+                </div>
+                <dl class="printarchive-facts">
+                    <dt>Print time</dt><dd data-bind="text: printTimeText"></dd>
+                    <dt>Slicer estimate</dt><dd data-bind="text: estimateText"></dd>
+                    <dt>Filament</dt><dd data-bind="text: filamentText"></dd>
+                    <dt>Spool</dt><dd><i class="printarchive-swatch" aria-hidden="true" data-bind="visible: spoolColor, style: { background: spoolColor }"></i><span data-bind="text: spoolText"></span></dd>
+                    <dt>Filament cost</dt><dd data-bind="text: costText"></dd>
+                    <dt>Started by</dt><dd data-bind="text: owner || '–'"></dd>
+                    <dt>File</dt><dd data-bind="text: path || name"></dd>
+                </dl>
+                <div class="printarchive-note">
+                    <label data-bind="attr: { for: 'printarchive-problem-' + id }">What went wrong</label>
+                    <select data-bind="value: problemDraft, enable: $parent.canEdit, attr: { id: 'printarchive-problem-' + id }">
+                        <option value="">Nothing</option>
+                        <!-- ko foreach: $parent.problemOptions -->
+                        <option data-bind="value: key, text: label"></option>
+                        <!-- /ko -->
+                    </select>
+                    <label data-bind="attr: { for: 'printarchive-note-' + id }">Note</label>
+                    <textarea rows="3" maxlength="2000" data-bind="value: noteDraft, enable: $parent.canEdit, attr: { id: 'printarchive-note-' + id }"></textarea>
+                    <div class="printarchive-actions">
+                        <button type="button" class="btn btn-primary" data-bind="visible: $parent.canEdit, click: $parent.save, enable: changed">Save</button>
+                        <button type="button" class="btn" data-bind="visible: $parent.canLoad() && fileExists(), click: $parent.loadFile">Load file again</button>
+                        <span class="muted" data-bind="visible: fileExists() === false">The file has been deleted.</span>
+                        <button type="button" class="btn btn-danger" data-bind="visible: $parent.canEdit() && !confirming() && outcome !== 'printing', click: function () { confirming(true); }">Delete…</button>
+                        <span data-bind="visible: confirming">
+                            Delete this print from the archive?
+                            <button type="button" class="btn btn-danger" data-bind="click: $parent.deletePrint">Delete</button>
+                            <button type="button" class="btn" data-bind="click: function () { confirming(false); }">Keep</button>
+                        </span>
+                        <span class="text-success" data-bind="text: message"></span>
+                    </div>
+                </div>
+            </div>
+        </li>
+    </ul>
+    <button type="button" class="btn" data-bind="visible: prints().length < total(), click: loadMore, enable: !loading()">Show more</button>
+</div>
+
+<style>
+#printarchive .printarchive-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+#printarchive .printarchive-summary { display: flex; flex-wrap: wrap; gap: 24px; align-items: baseline; margin-bottom: 12px; }
+#printarchive .printarchive-summary > div { display: flex; flex-direction: column; }
+#printarchive .printarchive-stats-toggle { margin-left: auto; align-self: center; }
+#printarchive .printarchive-big { font-size: 22px; font-weight: bold; line-height: 1.2; }
+#printarchive .printarchive-stats { border: 1px solid #ddd; border-radius: 4px; padding: 10px 12px; margin-bottom: 12px; }
+#printarchive .printarchive-chart { margin-bottom: 14px; }
+#printarchive .printarchive-chart h4 { margin: 0 0 4px; font-size: 14px; }
+#printarchive .printarchive-chart svg { width: 100%; max-width: 640px; height: auto; display: block; }
+#printarchive .printarchive-legend { display: flex; gap: 16px; font-size: 12px; margin-bottom: 2px; }
+#printarchive .printarchive-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+#printarchive .printarchive-grid { stroke: #e6e6e6; stroke-width: 1; }
+#printarchive .printarchive-baseline { stroke: #999; stroke-width: 1; }
+#printarchive .printarchive-axis { font-size: 11px; fill: #666; }
+#printarchive .printarchive-hit { fill: transparent; }
+#printarchive .printarchive-bar:hover .printarchive-hit { fill: rgba(0, 0, 0, 0.04); }
+#printarchive .printarchive-problems { list-style: none; margin: 0; max-width: 640px; }
+#printarchive .printarchive-problems li { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 13px; }
+#printarchive .printarchive-problem-label { flex: 0 0 200px; }
+#printarchive .printarchive-problem-track { flex: 1 1 auto; height: 10px; }
+#printarchive .printarchive-problem-bar { display: block; height: 10px; background: #257de0; border-radius: 0 4px 4px 0; }
+#printarchive .printarchive-problem-count { flex: 0 0 32px; text-align: right; }
+#printarchive .printarchive-table summary { cursor: pointer; }
+#printarchive .printarchive-table table { max-width: 640px; margin-top: 6px; }
+#printarchive .printarchive-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+#printarchive .printarchive-toolbar input, #printarchive .printarchive-toolbar select { margin: 0; }
+#printarchive .printarchive-list { list-style: none; margin: 0; }
+#printarchive .printarchive-list > li { border-top: 1px solid #ddd; padding: 8px 0; }
+#printarchive .printarchive-row { display: flex; gap: 12px; align-items: center; }
+#printarchive .printarchive-thumb { width: 56px; height: 56px; flex-shrink: 0; background: #eee; border-radius: 4px; overflow: hidden; }
+#printarchive .printarchive-thumb img { width: 100%; height: 100%; object-fit: contain; }
+#printarchive .printarchive-main { display: flex; flex-direction: column; min-width: 0; flex-grow: 1; }
+#printarchive .printarchive-main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#printarchive .printarchive-detail { display: flex; flex-wrap: wrap; gap: 16px; padding: 10px 0 4px 68px; }
+#printarchive .printarchive-detail-media { flex: 1 1 280px; max-width: 420px; }
+#printarchive .printarchive-detail-media img { max-width: 100%; border-radius: 4px; }
+#printarchive .printarchive-temps { width: 100%; height: 80px; background: #f7f7f7; display: block; margin-top: 6px; }
+#printarchive .printarchive-facts { flex: 1 1 220px; margin: 0; }
+#printarchive .printarchive-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; border: 1px solid rgba(0, 0, 0, 0.2); vertical-align: -1px; }
+#printarchive .printarchive-note { flex: 1 1 100%; }
+#printarchive .printarchive-note textarea { width: 100%; box-sizing: border-box; }
+#printarchive .printarchive-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+@media (max-width: 600px) {
+    #printarchive .printarchive-detail { padding-left: 0; }
+    #printarchive .printarchive-problem-label { flex-basis: 140px; }
+}
+</style>
