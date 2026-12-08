@@ -11,6 +11,7 @@ import datetime
 import math
 import sqlite3
 import threading
+from collections.abc import Mapping
 
 OUTCOME_PRINTING = "printing"
 OUTCOME_FINISHED = "finished"
@@ -98,11 +99,14 @@ def _number(value):
 def estimates_from_metadata(metadata):
     """(estimated print time in s, estimated filament in mm) from OctoPrint's file analysis."""
     analysis = (metadata or {}).get("analysis") or {}
+    if not isinstance(analysis, Mapping):
+        return None, None
     est_time = _number(analysis.get("estimatedPrintTime"))
     total = 0.0
     found = False
-    for tool in (analysis.get("filament") or {}).values():
-        length = _number((tool or {}).get("length")) if isinstance(tool, dict) else None
+    filament = analysis.get("filament")
+    for tool in (filament.values() if isinstance(filament, Mapping) else ()):
+        length = _number(tool.get("length")) if isinstance(tool, Mapping) else None
         if length is not None:
             total += length
             found = True
