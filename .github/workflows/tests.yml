@@ -34,6 +34,12 @@ jobs:
       - name: Tests without OctoPrint
         run: python -m unittest discover -s tests -v
 
+      # OctoPrint 1.11 needs netifaces, which has no prebuilt package for newer
+      # Pythons and is compiled on install (OctoPi images include a compiler).
+      - name: Install a C compiler
+        if: matrix.octoprint == '1.11'
+        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends gcc libc6-dev >/dev/null
+
       - name: Install OctoPrint ${{ matrix.octoprint }}
         run: python -m pip install --disable-pip-version-check "${{ matrix.spec }}"
 
