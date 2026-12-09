@@ -11,6 +11,39 @@ sys.path.insert(0, os.path.join(_ROOT, "octoprint_printarchive"))
 import archive as ar  # noqa: E402  (imported directly so OctoPrint isn't required)
 
 
+class NotADict(object):
+    """A read-only mapping that isn't a dict subclass, like the compiled frozendict
+    OctoPrint uses on some installs."""
+
+    def __init__(self, **values):
+        self._values = values
+
+    def __getitem__(self, key):
+        return self._values[key]
+
+    def __iter__(self):
+        return iter(self._values)
+
+    def __len__(self):
+        return len(self._values)
+
+    def get(self, key, default=None):
+        return self._values.get(key, default)
+
+    def items(self):
+        return self._values.items()
+
+    def keys(self):
+        return self._values.keys()
+
+    def values(self):
+        return self._values.values()
+
+
+from collections.abc import Mapping  # noqa: E402
+Mapping.register(NotADict)
+
+
 class ArchiveTestCase(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
@@ -35,6 +68,11 @@ class EstimateTests(unittest.TestCase):
                              "filament": {"tool0": {"length": 1640.3, "volume": 3.9},
                                           "tool1": {"length": 100.0}}}}
         self.assertEqual(ar.estimates_from_metadata(meta), (4187.2, 1740.3))
+
+    def test_estimates_from_mappings_that_are_not_dicts(self):
+        meta = NotADict(analysis=NotADict(estimatedPrintTime=60.0,
+                                          filament=NotADict(tool0=NotADict(length=12.5))))
+        self.assertEqual(ar.estimates_from_metadata(meta), (60.0, 12.5))
 
     def test_missing_analysis_gives_none(self):
         self.assertEqual(ar.estimates_from_metadata(None), (None, None))
