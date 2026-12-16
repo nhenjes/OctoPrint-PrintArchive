@@ -68,6 +68,7 @@ _COLUMN_TYPES = (
     ("spool_source", "TEXT"), ("spool_diameter", "REAL"), ("spool_density", "REAL"),
     ("spool_cost_per_kg", "REAL"),
     ("import_key", "TEXT"),         # "<source>:<id>" for imported prints, so re-imports skip them
+    ("uploader", "TEXT"),           # who uploaded the file; shown when OctoPrint names no starter
 )
 _COLUMNS = tuple(name for name, _ in _COLUMN_TYPES)
 _SPOOL_FIELDS = ("spool_name", "spool_material", "spool_color", "spool_source",
@@ -142,7 +143,7 @@ def to_public(row):
                      color=d["spool_color"], source=d["spool_source"])
     return dict(
         id=d["id"], name=d["name"], path=d["path"], origin=d["origin"], size=d["size"],
-        owner=d["owner"], started=d["started"], ended=d["ended"], outcome=d["outcome"],
+        owner=d["owner"], uploader=d["uploader"], started=d["started"], ended=d["ended"], outcome=d["outcome"],
         detail=d["detail"], progress=progress, print_time=d["print_time"],
         est_time=d["est_time"], est_filament_mm=d["est_filament_mm"],
         filament_used_mm=None if used is None else round(used, 1),
@@ -249,12 +250,46 @@ class Archive(object):
     # ---- writing ----
 
     def start(self, ts, name, path, origin, size=None, owner=None, est_time=None,
-              est_filament_mm=None):
+              est_filament_mm=None, uploader=None):
         return self._exec(
             "INSERT INTO prints (name, path, origin, size, owner, started, outcome, est_time,"
-            " est_filament_mm) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " est_filament_mm, uploader) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (name, path, origin, size, owner, int(ts), OUTCOME_PRINTING, est_time,
-             est_filament_mm)).lastrowid
+             est_filament_mm, uploader)).lastrowid
+
+    def fill_estimates(self, origin, path, est_time, est_filament_mm, file_changed):
+        """Add the slicer estimate to prints of this file that have none.
+
+        OctoPrint stops analysing a file when a print starts and analyses it again
+        afterwards, so a print started right after upload begins without an estimate.
+        Only prints that started after the file last changed (file_changed, a
+        timestamp) get it: an older print may have used a different file of the same
+        name. Imported prints are left alone. Returns how many prints changed."""
+        if est_time is None and est_filament_mm is None:
+            return 0
+        return self._exec(
+            "UPDATE prints SET est_time = ?, est_filament_mm = ? WHERE origin = ? AND path = ?"
+            " AND est_time IS NULL AND est_filament_mm IS NULL AND import_key IS NULL"
+            " AND started >= ?",
+            (est_time, est_filament_mm, origin, path, int(file_changed))).rowcount
+
+    def fill_uploader(self, origin, path, uploader, file_changed):
+        """Record who uploaded the file for prints of it that name nobody, with the
+        same rule as fill_estimates. Returns how many prints changed."""
+        if not uploader:
+            return 0
+        return self._exec(
+            "UPDATE prints SET uploader = ? WHERE origin = ? AND path = ? AND owner IS NULL"
+            " AND uploader IS NULL AND import_key IS NULL AND started >= ?",
+            (uploader, origin, path, int(file_changed))).rowcount
+
+    def files_missing_details(self):
+        """(origin, path) of recorded prints without a slicer estimate or without
+        anyone named as starter or uploader."""
+        return self._exec(
+            "SELECT DISTINCT origin, path FROM prints WHERE import_key IS NULL AND"
+            " path IS NOT NULL AND ((est_time IS NULL AND est_filament_mm IS NULL) OR"
+            " (owner IS NULL AND uploader IS NULL))").fetchall()
 
     def finish(self, print_id, ts, outcome, detail=None, progress=None, print_time=None):
         self._exec(

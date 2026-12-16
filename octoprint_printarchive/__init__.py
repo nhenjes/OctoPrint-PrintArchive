@@ -9,6 +9,7 @@ import datetime
 import os
 import threading
 import time
+from collections.abc import Mapping
 
 import octoprint.plugin
 
@@ -76,6 +77,7 @@ class PrintArchivePlugin(octoprint.plugin.StartupPlugin,
         closed = self._archive.close_open()
         if closed:
             self._logger.info("Marked {} print(s) left open by a restart as interrupted".format(closed))
+        self._background(self._backfill_estimates, None, "printarchive-estimates")
 
     def on_shutdown(self):
         if self._timer:
@@ -115,6 +117,9 @@ class PrintArchivePlugin(octoprint.plugin.StartupPlugin,
                 self._start(payload, now)
             elif event in _END_EVENTS:
                 self._end(event, payload, now)
+            elif event == "MetadataAnalysisFinished":
+                self._fill_estimates(payload.get("origin"), payload.get("path"),
+                                     {"analysis": payload.get("result")})
         except Exception:
             self._logger.exception("Could not record {} in the print archive".format(event))
 
@@ -133,10 +138,47 @@ class PrintArchivePlugin(octoprint.plugin.StartupPlugin,
             now, payload.get("name"), path, origin,
             size=size if isinstance(size, int) else None,
             owner=payload.get("owner") or payload.get("user"),
-            est_time=est_time, est_filament_mm=est_filament)
+            est_time=est_time, est_filament_mm=est_filament,
+            uploader=_uploader(metadata))
         self._copy_thumbnail(self._current, origin, path, metadata)
         if self._settings.get(["record_spool"]):
             self._background(self._record_spool, self._current, "printarchive-spool")
+
+    def _file_changed(self, origin, path):
+        """When the file was last changed, or None if that can't be told."""
+        if origin != "local" or not path:
+            return None
+        try:
+            return os.path.getmtime(self._file_manager.path_on_disk(origin, path))
+        except Exception:
+            return None  # file gone: can't tell whether archived prints used this version
+
+    def _fill_estimates(self, origin, path, metadata):
+        """Give prints of this file the slicer estimate if they started without one."""
+        est_time, est_filament = ar.estimates_from_metadata(metadata)
+        if self._archive is None or (est_time is None and est_filament is None):
+            return 0
+        changed = self._file_changed(origin, path)
+        if changed is None:
+            return 0
+        return self._archive.fill_estimates(origin, path, est_time, est_filament, changed)
+
+    def _backfill_estimates(self, _=None):
+        """At startup, add estimates that finished after their print started, and the
+        uploader for prints recorded before it was kept."""
+        estimates = uploaders = 0
+        for origin, path in self._archive.files_missing_details():
+            try:
+                metadata = self._file_manager.get_metadata(origin, path)
+            except Exception:
+                continue
+            estimates += self._fill_estimates(origin, path, metadata)
+            changed = self._file_changed(origin, path)
+            if changed is not None:
+                uploaders += self._archive.fill_uploader(origin, path, _uploader(metadata), changed)
+        if estimates or uploaders:
+            self._logger.info("Added the slicer estimate to {} and the uploader to {} earlier"
+                              " print(s)".format(estimates, uploaders))
 
     def _background(self, fn, arg, name):
         if self._async:
@@ -587,6 +629,12 @@ def _hms(seconds):
     return "{}:{:02d}:{:02d}".format(seconds // 3600, seconds % 3600 // 60, seconds % 60)
 
 
+def _uploader(metadata):
+    """Who uploaded the file, as OctoPrint stored it in the file's metadata."""
+    user = metadata.get("user") if isinstance(metadata, Mapping) else None
+    return user if isinstance(user, str) and user else None
+
+
 def _iso(ts):
     return None if ts is None else datetime.datetime.fromtimestamp(ts).isoformat(sep=" ")
 
@@ -594,7 +642,7 @@ def _iso(ts):
 def csv_lines(prints):
     yield ("started,ended,file,path,result,detail,progress_percent,print_time_seconds,"
            "print_time_hms,estimated_seconds,filament_used_mm,filament_estimated_total_mm,"
-           "filament_g,cost,spool,material,problem,started_by,note\r\n")
+           "filament_g,cost,spool,material,problem,started_by,uploaded_by,note\r\n")
     for p in prints:
         values = (_iso(p["started"]), _iso(p["ended"]), p["name"], p["path"], p["outcome"],
                   p["detail"], p["progress"],
@@ -603,7 +651,7 @@ def csv_lines(prints):
                   None if p["est_time"] is None else int(round(p["est_time"])),
                   p["filament_used_mm"], p["est_filament_mm"], p["filament_g"], p["cost"],
                   (p["spool"] or {}).get("name"), (p["spool"] or {}).get("material"),
-                  p["problem"], p["owner"], p["note"])
+                  p["problem"], p["owner"], p["uploader"], p["note"])
         yield ",".join(_csv_field(v) for v in values) + "\r\n"
 
 
