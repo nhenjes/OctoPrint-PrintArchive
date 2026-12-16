@@ -101,7 +101,7 @@
     <ul class="printarchive-list" data-bind="foreach: prints">
         <li>
             <div class="printarchive-row">
-                <div class="printarchive-thumb">
+                <div class="printarchive-thumb" data-bind="visible: $parent.anyThumbnails">
                     <img alt="" loading="lazy" data-bind="visible: has_thumbnail, attr: { src: thumbnailUrl }">
                 </div>
                 <div class="printarchive-main">
@@ -135,7 +135,7 @@
                     <dt>Filament</dt><dd data-bind="text: filamentText"></dd>
                     <dt>Spool</dt><dd><i class="printarchive-swatch" aria-hidden="true" data-bind="visible: spoolColor, style: { background: spoolColor }"></i><span data-bind="text: spoolText"></span></dd>
                     <dt>Filament cost</dt><dd data-bind="text: costText"></dd>
-                    <dt>Started by</dt><dd data-bind="text: owner || '–'"></dd>
+                    <dt data-bind="text: whoLabel"></dt><dd data-bind="text: whoText"></dd>
                     <dt>File</dt><dd data-bind="text: path || name"></dd>
                 </dl>
                 <div class="printarchive-note">

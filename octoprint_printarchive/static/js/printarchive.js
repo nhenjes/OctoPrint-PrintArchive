@@ -81,6 +81,11 @@ $(function () {
         };
         self.problemOptions = PROBLEMS.map(function (p) { return {key: p[0], label: p[1]}; });
         self.prints = ko.observableArray([]);
+        // Hide the thumbnail column when nothing in the list has one (e.g. the slicer
+        // doesn't embed thumbnails), instead of a column of empty boxes.
+        self.anyThumbnails = ko.pureComputed(function () {
+            return self.prints().some(function (p) { return p.has_thumbnail; });
+        });
         self.total = ko.observable(0);
         self.loading = ko.observable(false);
         self.error = ko.observable("");
@@ -101,6 +106,12 @@ $(function () {
             var p = self.access.permissions && self.access.permissions.PLUGIN_PRINTARCHIVE_EDIT;
             return !!p && self.loginState.hasPermission(p);
         });
+        // The permission the server checks. Not loginState.isUser(): that only means
+        // "in the Users group", and an admin added from the command line isn't.
+        self.canView = function () {
+            var p = self.access.permissions && self.access.permissions.FILES_LIST;
+            return !!p && self.loginState.hasPermission(p);
+        };
         self.canLoad = ko.pureComputed(function () {
             var p = self.access.permissions && self.access.permissions.FILES_SELECT;
             return !!p && self.loginState.hasPermission(p);
@@ -140,6 +151,10 @@ $(function () {
                 spoolText: spool,
                 spoolColor: p.spool && p.spool.color,
                 costText: self.money(p.cost),
+                // OctoPrint names no starter for prints started by a slicer's "upload and
+                // print"; who uploaded the file is the best we know then.
+                whoLabel: p.owner || !p.uploader ? "Started by" : "Uploaded by",
+                whoText: p.owner || p.uploader || "–",
                 thumbnailUrl: url + "thumbnail",
                 snapshotUrl: url + "snapshot",
                 open: ko.observable(false),
@@ -162,7 +177,7 @@ $(function () {
         };
 
         self.fetch = function (append) {
-            if (!self.loginState.isUser()) return;
+            if (!self.canView()) return;
             self.loading(true);
             OctoPrint.getWithQuery(self.base() + "prints", {
                 limit: PAGE,

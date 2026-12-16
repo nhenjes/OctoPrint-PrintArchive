@@ -62,6 +62,8 @@ The plugin writes a few times per print (when it starts and ends), not during pr
 - **OctoPrint restarts during a print:** the print is marked *interrupted*.
 - **A cancel followed by a failure:** OctoPrint can report both for the same print. The plugin keeps it as *cancelled*.
 - **No webcam:** no picture is saved and nothing else changes.
+- **Printing right after uploading** (for example a slicer's "upload and print"): OctoPrint stops analysing the file while it prints, so the estimate is added when its analysis finishes. If the file was replaced since the print, the print keeps no estimate rather than another file's.
+- **No one named as starter:** OctoPrint doesn't say who started a print sent by a slicer's "upload and print". The archive then shows who uploaded the file, labelled *Uploaded by*.
 - **Printers with more than one extruder:** the spool and cost come from the first extruder only; filament estimates count all extruders.
 - **Spool plugin unreachable** (for example the Spoolman server is down): the print is recorded without a spool.
 - **Filament amounts** come from the slicer's estimate (times how far the print got), not from measuring the extruder. Imported prints keep the amounts the other plugin recorded.
