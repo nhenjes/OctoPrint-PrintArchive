@@ -237,6 +237,64 @@ class PluginTests(unittest.TestCase):
         p = self.rows()[0]
         self.assertEqual((p["est_time"], p["filament_used_mm"], p["has_thumbnail"]), (None, None, False))
 
+    def upload(self, path, mtime, analysis=None, user="admin"):
+        """A file uploaded at mtime; analysis None means OctoPrint hasn't analysed it yet."""
+        meta = {"user": user}
+        if analysis is not None:
+            meta["analysis"] = analysis
+        self.files.files[("local", path)] = meta
+        disk = self.files.path_on_disk("local", path)
+        os.makedirs(os.path.dirname(disk), exist_ok=True)
+        with open(disk, "w") as f:
+            f.write("G28\n")
+        os.utime(disk, (mtime, mtime))
+
+    ANALYSIS = {"estimatedPrintTime": 600.0, "filament": {"tool0": {"length": 1500.0}}}
+
+    def test_estimate_added_when_analysis_finishes_after_the_start(self):
+        """OctoPrint stops analysing a file when a print starts; the result comes later."""
+        self.upload("cup.gcode", mtime=995)
+        # a slicer's "upload and print": OctoPrint names no owner or user
+        self.at(1000, "PrintStarted", name="cup.gcode", path="cup.gcode", origin="local")
+        self.assertEqual(self.rows()[0]["est_time"], None)
+        self.at(1100, "PrintDone", name="cup.gcode", time=100.0)
+        self.at(1160, "MetadataAnalysisFinished", name="cup.gcode", path="cup.gcode",
+                origin="local", result=self.ANALYSIS)
+        p = self.rows()[0]
+        self.assertEqual((p["est_time"], p["est_filament_mm"], p["filament_used_mm"]),
+                         (600.0, 1500.0, 1500.0))
+        self.assertEqual((p["owner"], p["uploader"]), (None, "admin"))
+
+    def test_estimate_is_not_added_to_prints_of_an_earlier_version_of_the_file(self):
+        self.upload("cup.gcode", mtime=995)
+        self.at(1000, "PrintStarted", name="cup.gcode", path="cup.gcode", origin="local")
+        self.at(1100, "PrintDone", name="cup.gcode", time=100.0)
+        self.upload("cup.gcode", mtime=1500)  # sliced again and uploaded under the same name
+        self.at(1560, "MetadataAnalysisFinished", name="cup.gcode", path="cup.gcode",
+                origin="local", result=self.ANALYSIS)
+        self.assertEqual(self.rows()[0]["est_time"], None)
+
+    def test_estimates_finished_while_octoprint_was_off_are_added_at_startup(self):
+        self.upload("cup.gcode", mtime=995)
+        self.at(1000, "PrintStarted", name="cup.gcode", path="cup.gcode", origin="local")
+        self.at(1100, "PrintDone", name="cup.gcode", time=100.0)
+        self.plugin.on_shutdown()
+        self.files.files[("local", "cup.gcode")]["analysis"] = self.ANALYSIS
+        self.plugin._open(self.dir)
+        self.assertEqual(self.rows()[0]["est_time"], 600.0)
+
+    def test_uploader_of_earlier_prints_is_added_at_startup_if_the_file_is_unchanged(self):
+        self.upload("cup.gcode", mtime=995, analysis=self.ANALYSIS)
+        self.upload("old.gcode", mtime=1500, analysis=self.ANALYSIS)  # replaced after its print
+        for ts, path in ((1000, "cup.gcode"), (1100, "old.gcode")):
+            self.at(ts, "PrintStarted", name=path, path=path, origin="local")
+            self.at(ts + 50, "PrintDone", name=path, time=50.0)
+        self.plugin._archive._exec("UPDATE prints SET uploader = NULL")  # recorded by 0.1.0
+        self.plugin.on_shutdown()
+        self.plugin._open(self.dir)
+        self.assertEqual({p["name"]: p["uploader"] for p in self.rows()},
+                         {"cup.gcode": "admin", "old.gcode": None})
+
     def test_unsupported_thumbnail_type_is_not_kept(self):
         self.files.thumbnail = (SimpleNamespace(mime="image/svg+xml"), b"<svg/>")
         self.start()
