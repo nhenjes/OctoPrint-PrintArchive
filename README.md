@@ -45,7 +45,7 @@ OctoPrint forgets a print as soon as the next one starts, and its file list only
    sudo service octoprint restart
    ```
 
-2. Start a print. It appears in the **Print archive** tab right away.
+2. Start a print. It appears in the **Prints** tab right away. If your OctoPrint has more tabs than fit in one row, OctoPrint moves the last ones into the ☰ menu at the right end of the tab bar.
 
 Settings (**Settings → Print Archive**):
 
