@@ -64,7 +64,7 @@ The tests' stand-ins for OctoPrint's file manager and printer only offer functio
 Before releasing, install the plugin in a real OctoPrint and check that:
 
 - OctoPrint's log shows `Print archive at …` and no errors from the plugin
-- after a short print (or a cancelled one), the **Print archive** tab shows it with the right result
+- after a short print (or a cancelled one), the **Prints** tab shows it with the right result
 - a short print shows up as a band and in the table with the right start, stop and result, including a cancelled one
 
 ## Releasing (maintainer)
